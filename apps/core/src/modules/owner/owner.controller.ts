@@ -33,7 +33,7 @@ export class OwnerController {
   }
 
   @Get('/allow-login')
-  @HttpCache({ disable: true })
+  @HttpCache({ disable: true, noStore: true })
   async allowLogin() {
     const { disablePasswordLogin } =
       await this.configsService.get('authSecurity')
@@ -54,7 +54,7 @@ export class OwnerController {
   }
 
   @Get('check_logged')
-  @HttpCache.disable
+  @HttpCache({ disable: true, noStore: true })
   checkLogged() {
     const hasAdminAccess = RequestContext.hasAdminAccess()
     return { ok: +hasAdminAccess, isGuest: !hasAdminAccess }

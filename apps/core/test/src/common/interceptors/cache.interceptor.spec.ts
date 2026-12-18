@@ -5,7 +5,9 @@ import { firstValueFrom, of } from 'rxjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { RequestContext } from '~/common/contexts/request.context'
+import { HttpCache } from '~/common/decorators/cache.decorator'
 import { HTTPDecorators } from '~/common/decorators/http.decorator'
+import * as META from '~/constants/meta.constant'
 
 vi.mock('~/global/env.global', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/global/env.global')>()
@@ -410,5 +412,75 @@ describe('HttpCacheInterceptor entitlement-keyed caching', () => {
     expect(en).toEqual({ data: { title: 'English' } })
     expect(store.has('mx-api-cache:/posts/123#ja')).toBe(true)
     expect(store.has('mx-api-cache:/posts/123#en')).toBe(true)
+  })
+  it('sends private no-store headers for @HttpCache({ noStore: true }) handlers without touching the cache', async () => {
+    class LoginStateController {
+      @HttpCache({ disable: true, noStore: true })
+      allowLogin() {}
+    }
+
+    const store = new Map<string, unknown>()
+    const { interceptor, cacheManager } = createInterceptor(store)
+    const reply = createReply()
+    const context = createContext(
+      baseRequest({ url: '/owner/allow-login' }),
+      reply,
+    )
+    vi.spyOn(context, 'getHandler').mockReturnValue(
+      LoginStateController.prototype.allowLogin,
+    )
+    const handler = vi.fn(() => of({ data: { password: true } }))
+
+    const result = await firstValueFrom(
+      (await interceptor.intercept(context, { handle: handler })) as any,
+    )
+
+    expect(handler).toHaveBeenCalledOnce()
+    expect(result).toEqual({ data: { password: true } })
+    expect(cacheManager.get).not.toHaveBeenCalled()
+    expect(cacheManager.set).not.toHaveBeenCalled()
+    expect(reply.headers).toEqual({
+      'cache-control': 'private, no-store',
+      'cdn-cache-control': 'private, no-store',
+      'cloudflare-cdn-cache-control': 'private, no-store',
+    })
+  })
+
+  it('marks @HttpCache({ disable: true, noStore: true }) handlers with no-store metadata even when caching is disabled', () => {
+    class LoginStateController {
+      @HttpCache({ disable: true, noStore: true })
+      checkLogged() {}
+    }
+
+    const reflector = new Reflector()
+    const handler = LoginStateController.prototype.checkLogged
+    expect(reflector.get(META.HTTP_CACHE_NO_STORE, handler)).toBe(true)
+    expect(reflector.get(META.HTTP_CACHE_DISABLE, handler)).toBe(true)
+  })
+
+  it('still sends private cache headers to identified requests when the API cache is disabled', async () => {
+    REDIS.disableApiCache = true
+    const store = new Map<string, unknown>()
+    const { interceptor, cacheManager } = createInterceptor(store)
+    const reply = createReply()
+
+    const result = await firstValueFrom(
+      (await interceptor.intercept(
+        createContext(baseRequest({ isAuthenticated: true }), reply),
+        createHandler({ data: { secret: 'me' } }),
+      )) as any,
+    )
+
+    expect(result).toEqual({ data: { secret: 'me' } })
+    expect(cacheManager.get).not.toHaveBeenCalled()
+    expect(cacheManager.set).not.toHaveBeenCalled()
+    expect(reply.headers).toEqual({
+      'cache-control':
+        'private, max-age=0, no-cache, no-store, must-revalidate',
+      'cdn-cache-control':
+        'private, max-age=0, no-cache, no-store, must-revalidate',
+      'cloudflare-cdn-cache-control':
+        'private, max-age=0, no-cache, no-store, must-revalidate',
+    })
   })
 })

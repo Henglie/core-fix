@@ -21,9 +21,14 @@ function createReqRes(overrides?: { url?: string; method?: string }) {
     originalUrl: overrides?.url ?? '/api/auth/sign-in',
     method: overrides?.method ?? 'POST',
   } as IncomingMessage
-  const res = {} as ServerResponse
+  const headers: Record<string, string> = {}
+  const res = {
+    setHeader: vi.fn((name: string, value: string) => {
+      headers[name] = value
+    }),
+  } as unknown as ServerResponse
   const next = vi.fn()
-  return { req, res, next }
+  return { req, res, next, headers }
 }
 
 describe('AuthMiddleware', () => {
@@ -128,6 +133,37 @@ describe('AuthMiddleware', () => {
       expect((middleware as any).ensureAuthHandlerFresh).toHaveBeenCalledOnce()
       expect(handler).toHaveBeenCalledWith(req, res)
       expect(next).not.toHaveBeenCalled()
+    })
+
+    it('should set no-store cache headers before calling authHandler', async () => {
+      const handler = vi.fn()
+      const middleware = createMiddleware(handler)
+      const { req, res, next, headers } = createReqRes({
+        url: '/api/auth/sign-in',
+        method: 'POST',
+      })
+
+      await middleware.use(req, res, next)
+
+      expect(handler).toHaveBeenCalledWith(req, res)
+      expect(next).not.toHaveBeenCalled()
+      expect(headers).toEqual({
+        'cache-control': 'private, no-store',
+        'cdn-cache-control': 'private, no-store',
+        'cloudflare-cdn-cache-control': 'private, no-store',
+      })
+    })
+
+    it('should not set no-store cache headers on bypassed auth paths', async () => {
+      const middleware = createMiddleware(vi.fn())
+      const { req, res, next, headers } = createReqRes({
+        url: '/api/auth/session',
+      })
+
+      await middleware.use(req, res, next)
+
+      expect(next).toHaveBeenCalledOnce()
+      expect(headers).toEqual({})
     })
 
     it('should call authHandler when token is nested under device auth', async () => {

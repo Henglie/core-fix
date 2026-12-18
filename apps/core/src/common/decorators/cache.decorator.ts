@@ -9,11 +9,15 @@ interface ICacheOption {
   disable?: boolean
   withQuery?: boolean
   force?: boolean
+  noStore?: boolean
 }
 
 export function HttpCache(option: ICacheOption): MethodDecorator {
-  const { disable, key, ttl = 60, ...options } = option
+  const { disable, key, ttl = 60, noStore, ...options } = option
   return (_, __, descriptor: PropertyDescriptor) => {
+    if (noStore) {
+      SetMetadata(META.HTTP_CACHE_NO_STORE, true)(descriptor.value)
+    }
     if (disable) {
       SetMetadata(META.HTTP_CACHE_DISABLE, true)(descriptor.value)
       return descriptor

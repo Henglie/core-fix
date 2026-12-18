@@ -91,6 +91,7 @@ export class AuthController {
   @Get('session')
   @HttpCache({
     disable: true,
+    noStore: true,
   })
   async getSession(@Req() req: HttpBizRequest) {
     const session = await this.authService.getSessionUser(req)

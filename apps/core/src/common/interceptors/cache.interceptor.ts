@@ -35,17 +35,23 @@ export class HttpCacheInterceptor implements NestInterceptor {
     context: ExecutionContext,
     next: CallHandler<any>,
   ): Promise<Observable<any>> {
-    if (!isHttpExecutionContext(context) || REDIS.disableApiCache || isTest) {
+    if (!isHttpExecutionContext(context) || isTest) {
       return next.handle()
     }
 
     const request = this.getRequest(context)
     const res = context.switchToHttp().getResponse<NodeResponse>()
+    const handler = context.getHandler()
 
     const cacheOptions = this.reflector.get(
       META.HTTP_CACHE_META_OPTIONS,
-      context.getHandler(),
+      handler,
     )
+
+    if (this.reflector.get(META.HTTP_CACHE_NO_STORE, handler)) {
+      this.setNoStoreHeader(res)
+      return next.handle()
+    }
 
     const hasIdentity =
       request.hasAdminAccess ||
@@ -57,7 +63,9 @@ export class HttpCacheInterceptor implements NestInterceptor {
       return next.handle()
     }
 
-    const handler = context.getHandler()
+    if (REDIS.disableApiCache) {
+      return next.handle()
+    }
 
     // Raw handlers own the socket, headers and response lifetime. Only opt in
     // when the handler explicitly declares a managed @CacheKey (such as RSS or
@@ -160,6 +168,14 @@ export class HttpCacheInterceptor implements NestInterceptor {
   private setPrivateCacheHeader(res: NodeResponse) {
     if (res.statusCode !== 200) return
     const cacheValue = 'private, max-age=0, no-cache, no-store, must-revalidate'
+    res.set('cdn-cache-control', cacheValue)
+    res.set('cache-control', cacheValue)
+    res.set('cloudflare-cdn-cache-control', cacheValue)
+  }
+
+  private setNoStoreHeader(res: NodeResponse) {
+    if (res.statusCode !== 200) return
+    const cacheValue = 'private, no-store'
     res.set('cdn-cache-control', cacheValue)
     res.set('cache-control', cacheValue)
     res.set('cloudflare-cdn-cache-control', cacheValue)

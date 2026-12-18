@@ -4,6 +4,7 @@ export {
 } from '@nestjs/cache-manager'
 
 export const HTTP_CACHE_DISABLE = 'cache_module:cache_disable'
+export const HTTP_CACHE_NO_STORE = 'cache_module:cache_no_store'
 export const HTTP_CACHE_META_OPTIONS = 'cache_module:cache_meta_options'
 export const HTTP_REQUEST_TIME = 'http:req_time'
 export const HTTP_RES_UPDATE_DOC_COUNT_TYPE = '__updateDocCount__'

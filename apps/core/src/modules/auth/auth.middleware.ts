@@ -123,7 +123,15 @@ export class AuthMiddleware implements NestMiddleware, OnModuleInit {
 
     await this.ensureAuthHandlerFresh()
 
+    this.setNoStoreHeaders(res)
     return await this.authHandler(req, res)
+  }
+
+  private setNoStoreHeaders(res: ServerResponse) {
+    const cacheValue = 'private, no-store'
+    res.setHeader('cache-control', cacheValue)
+    res.setHeader('cdn-cache-control', cacheValue)
+    res.setHeader('cloudflare-cdn-cache-control', cacheValue)
   }
 }
 
